@@ -1,0 +1,31 @@
+model HelpRequest {
+  id          String               @id @default(uuid())
+  title       String
+  description String
+  category    HelpCategory
+  urgency     Urgency
+  status      RequestStatus        @default(OPEN)
+  authorId    String
+  author      User                 @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  locationId  String
+  location    Location             @relation(fields: [locationId], references: [id])
+  media       HelpRequestMedia[]
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@index([authorId])
+  @@index([status, createdAt])
+}
+
+model HelpRequestMedia {
+  id            String      @id @default(uuid())
+  helpRequestId String
+  helpRequest   HelpRequest @relation(fields: [helpRequestId], references: [id], onDelete: Cascade)
+  objectKey     String
+  mimeType      String
+  kind          MediaKind
+  sizeBytes     Int
+  createdAt     DateTime    @default(now())
+
+  @@index([helpRequestId])
+}

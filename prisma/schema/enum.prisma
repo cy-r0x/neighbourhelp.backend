@@ -3,3 +3,35 @@ enum Role {
   MODERATOR
   ADMIN
 }
+
+enum HelpCategory {
+  MEDICAL
+  MOVING
+  ERRANDS
+  TOOLS
+  TRANSPORT
+  PETS
+  OTHER
+}
+
+enum Urgency {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum RequestStatus {
+  OPEN
+  HELP_OFFERED
+  IN_PROGRESS
+  RESOLVED
+  CANCELLED
+  UNDER_REVIEW
+  ESCALATED
+}
+
+enum MediaKind {
+  IMAGE
+  VIDEO
+}

@@ -1,13 +1,14 @@
 model User {
-  id           String         @id @default(uuid())
-  email        String         @unique
-  phone        String?
-  passwordHash String
-  role         Role           @default(MEMBER)
-  isVerified   Boolean        @default(false)
-  locationId   String         @unique
-  location     Location       @relation(fields: [locationId], references: [id])
+  id            String        @id @default(uuid())
+  email         String        @unique
+  phone         String?
+  passwordHash  String
+  role          Role          @default(MEMBER)
+  isVerified    Boolean       @default(false)
+  locationId    String        @unique
+  location      Location      @relation(fields: [locationId], references: [id])
   refreshTokens RefreshToken[]
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
+  helpRequests  HelpRequest[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 }
