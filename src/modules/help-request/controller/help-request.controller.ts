@@ -136,15 +136,6 @@ export class HelpRequestController {
     return this.helpOfferService.deny(user.sub, id, offerId);
   }
 
-  @Post(':id/offers/:offerId/on-my-way')
-  onMyWay(
-    @CurrentUser() user: JwtPayload,
-    @Param('id') id: string,
-    @Param('offerId') offerId: string,
-  ) {
-    return this.helpOfferService.onMyWay(user.sub, id, offerId);
-  }
-
   @Post(':id/report')
   report(
     @CurrentUser() user: JwtPayload,

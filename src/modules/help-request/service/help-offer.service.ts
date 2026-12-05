@@ -268,22 +268,17 @@ export class HelpOfferService {
         data: { status: OfferStatus.DENIED },
       });
 
-      if (post.status === RequestStatus.OPEN) {
-        await tx.helpRequest.update({
-          where: { id: helpRequestId },
-          data: { status: RequestStatus.HELP_OFFERED },
-        });
-      }
+      await tx.helpRequest.update({
+        where: { id: helpRequestId },
+        data: { status: RequestStatus.IN_PROGRESS },
+      });
 
       return accepted;
     });
 
     return this.toOfferView(updated, updated.helper, {
       ...post,
-      status:
-        post.status === RequestStatus.OPEN
-          ? RequestStatus.HELP_OFFERED
-          : post.status,
+      status: RequestStatus.IN_PROGRESS,
     });
   }
 
@@ -335,43 +330,6 @@ export class HelpOfferService {
           ? RequestStatus.OPEN
           : post.status,
     });
-  }
-
-  async onMyWay(
-    helperId: string,
-    helpRequestId: string,
-    offerId: string,
-  ): Promise<{ ok: true; status: RequestStatus }> {
-    const offer = await this.prisma.helpOffer.findFirst({
-      where: { id: offerId, helpRequestId, helperId },
-    });
-    if (!offer) {
-      throw new NotFoundException('Offer not found');
-    }
-    if (offer.status !== OfferStatus.ACCEPTED) {
-      throw new BadRequestException('Only an accepted offer can go on the way');
-    }
-
-    const post = await this.prisma.helpRequest.findUnique({
-      where: { id: helpRequestId },
-      select: { id: true, status: true },
-    });
-    if (!post) {
-      throw new NotFoundException('Help request not found');
-    }
-    if (
-      post.status !== RequestStatus.HELP_OFFERED &&
-      post.status !== RequestStatus.OPEN
-    ) {
-      throw new BadRequestException('Request cannot move to in progress');
-    }
-
-    await this.prisma.helpRequest.update({
-      where: { id: helpRequestId },
-      data: { status: RequestStatus.IN_PROGRESS },
-    });
-
-    return { ok: true, status: RequestStatus.IN_PROGRESS };
   }
 
   async withdraw(
