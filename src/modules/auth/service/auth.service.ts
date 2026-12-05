@@ -57,6 +57,7 @@ export class AuthService {
 
       return tx.user.create({
         data: {
+          name: dto.name.trim(),
           email: dto.email.toLowerCase(),
           phone: dto.phone,
           passwordHash,
@@ -143,6 +144,7 @@ export class AuthService {
   private toPublicUser(user: User): PublicUser {
     return {
       id: user.id,
+      name: user.name,
       email: user.email,
       phone: user.phone,
       role: user.role,
@@ -154,6 +156,12 @@ export class AuthService {
   }
 
   private assertRegisterInput(dto: RegisterDto): void {
+    if (!dto.name?.trim()) {
+      throw new BadRequestException('Name is required');
+    }
+    if (dto.name.trim().length > 80) {
+      throw new BadRequestException('Name must be at most 80 characters');
+    }
     if (!dto.email?.trim() || !dto.password?.trim()) {
       throw new BadRequestException('Email and password are required');
     }
