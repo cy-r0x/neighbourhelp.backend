@@ -164,6 +164,15 @@ export class HelpRequestController {
     return this.helpRequestService.submitFeedback(user.sub, id, body);
   }
 
+  @Post(':id/emergency-report')
+  submitEmergencyReport(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.helpRequestService.submitEmergencyReport(user.sub, id, body);
+  }
+
   @Patch(':id')
   update(
     @CurrentUser() user: JwtPayload,

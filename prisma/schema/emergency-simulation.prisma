@@ -1,0 +1,12 @@
+model EmergencySimulation {
+  id            String      @id @default(uuid())
+  helpRequestId String      @unique
+  helpRequest   HelpRequest @relation(fields: [helpRequestId], references: [id], onDelete: Cascade)
+  reporterId    String
+  reporter      User        @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  notes         String?
+  isTest        Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+
+  @@index([reporterId])
+}

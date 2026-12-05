@@ -5,6 +5,7 @@ model HelpRequest {
   category    HelpCategory
   urgency     Urgency
   status      RequestStatus        @default(OPEN)
+  isEmergency Boolean              @default(false)
   authorId    String
   author      User                 @relation(fields: [authorId], references: [id], onDelete: Cascade)
   locationId  String
@@ -14,6 +15,7 @@ model HelpRequest {
   offers        HelpOffer[]
   feedback      Feedback?
   notifications Notification[]
+  emergencySimulation EmergencySimulation?
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
 

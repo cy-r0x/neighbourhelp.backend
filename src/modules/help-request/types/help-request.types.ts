@@ -19,6 +19,12 @@ export type HelpRequestMediaView = {
   createdAt: Date;
 };
 
+export type EmergencySimulationSummary = {
+  id: string;
+  isTest: boolean;
+  createdAt: Date;
+};
+
 export type HelpRequestView = {
   id: string;
   title: string;
@@ -26,6 +32,7 @@ export type HelpRequestView = {
   category: HelpCategory;
   urgency: Urgency;
   status: RequestStatus;
+  isEmergency: boolean;
   authorId: string;
   location: {
     id: string;
@@ -34,6 +41,7 @@ export type HelpRequestView = {
     label: string | null;
   };
   media: HelpRequestMediaView[];
+  emergencySimulation: EmergencySimulationSummary | null;
   createdAt: Date;
   updatedAt: Date;
   offerCount: number;

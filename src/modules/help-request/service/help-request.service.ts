@@ -206,6 +206,9 @@ export class HelpRequestService {
       include: {
         location: true,
         media: true,
+        emergencySimulation: {
+          select: { id: true, isTest: true, createdAt: true },
+        },
         author: {
           select: { id: true, name: true },
         },
@@ -288,6 +291,9 @@ export class HelpRequestService {
       include: {
         location: true,
         media: true,
+        emergencySimulation: {
+          select: { id: true, isTest: true, createdAt: true },
+        },
       },
     });
 
@@ -360,6 +366,7 @@ export class HelpRequestService {
           description: dto.description,
           category: dto.category,
           urgency: dto.urgency,
+          isEmergency: dto.isEmergency,
           authorId,
           locationId: location.id,
           media: {
@@ -374,6 +381,9 @@ export class HelpRequestService {
         include: {
           location: true,
           media: true,
+          emergencySimulation: {
+            select: { id: true, isTest: true, createdAt: true },
+          },
         },
       });
     });
@@ -438,10 +448,14 @@ export class HelpRequestService {
           description: dto.description,
           category: dto.category,
           urgency: dto.urgency,
+          isEmergency: dto.isEmergency,
         },
         include: {
           location: true,
           media: true,
+          emergencySimulation: {
+            select: { id: true, isTest: true, createdAt: true },
+          },
         },
       });
     });
@@ -460,7 +474,13 @@ export class HelpRequestService {
     const updated = await this.prisma.helpRequest.update({
       where: { id },
       data: { status: RequestStatus.RESOLVED },
-      include: { location: true, media: true },
+      include: {
+        location: true,
+        media: true,
+        emergencySimulation: {
+          select: { id: true, isTest: true, createdAt: true },
+        },
+      },
     });
 
     return this.toEnrichedView(authorId, updated);
@@ -491,7 +511,96 @@ export class HelpRequestService {
       return tx.helpRequest.update({
         where: { id },
         data: { status: RequestStatus.CANCELLED },
-        include: { location: true, media: true },
+        include: {
+          location: true,
+          media: true,
+          emergencySimulation: {
+            select: { id: true, isTest: true, createdAt: true },
+          },
+        },
+      });
+    });
+
+    return this.toEnrichedView(authorId, updated);
+  }
+
+  async submitEmergencyReport(
+    authorId: string,
+    id: string,
+    raw: Record<string, unknown>,
+  ): Promise<HelpRequestView> {
+    const notesRaw = raw.notes != null ? String(raw.notes).trim() : '';
+    if (notesRaw.length > 1000) {
+      throw new BadRequestException('Notes must be at most 1000 characters');
+    }
+    const notes = notesRaw || null;
+
+    const existing = await this.prisma.helpRequest.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        authorId: true,
+        status: true,
+        isEmergency: true,
+        emergencySimulation: { select: { id: true } },
+      },
+    });
+    if (!existing) {
+      throw new NotFoundException('Help request not found');
+    }
+    if (existing.authorId !== authorId) {
+      throw new ForbiddenException(
+        'Only the author can file an emergency report',
+      );
+    }
+    if (!existing.isEmergency) {
+      throw new BadRequestException(
+        'Only emergency-flagged requests can file a simulated report',
+      );
+    }
+    if (existing.emergencySimulation) {
+      throw new BadRequestException('A simulated report was already filed');
+    }
+    if (
+      existing.status === RequestStatus.ESCALATED ||
+      existing.status === RequestStatus.CANCELLED ||
+      existing.status === RequestStatus.RESOLVED
+    ) {
+      throw new BadRequestException(
+        'This request cannot be escalated',
+      );
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (
+        existing.status === RequestStatus.OPEN ||
+        existing.status === RequestStatus.HELP_OFFERED
+      ) {
+        await tx.helpOffer.updateMany({
+          where: { helpRequestId: id, status: OfferStatus.PENDING },
+          data: { status: OfferStatus.DENIED },
+        });
+      }
+
+      await tx.emergencySimulation.create({
+        data: {
+          helpRequestId: id,
+          reporterId: authorId,
+          notes,
+          isTest: true,
+        },
+      });
+
+      return tx.helpRequest.update({
+        where: { id },
+        data: { status: RequestStatus.ESCALATED },
+        include: {
+          location: true,
+          media: true,
+          emergencySimulation: {
+            select: { id: true, isTest: true, createdAt: true },
+          },
+        },
       });
     });
 
@@ -515,7 +624,13 @@ export class HelpRequestService {
 
     const post = await this.prisma.helpRequest.findUnique({
       where: { id },
-      include: { location: true, media: true },
+      include: {
+        location: true,
+        media: true,
+        emergencySimulation: {
+          select: { id: true, isTest: true, createdAt: true },
+        },
+      },
     });
     if (!post) {
       throw new NotFoundException('Help request not found');
@@ -718,6 +833,7 @@ export class HelpRequestService {
       urgency,
       latitude,
       longitude,
+      isEmergency: this.parseBoolean(raw.isEmergency),
     };
   }
 
@@ -768,7 +884,21 @@ export class HelpRequestService {
       latitude,
       longitude,
       label,
+      isEmergency: this.parseBoolean(raw.isEmergency),
     };
+  }
+
+  private parseBoolean(value: unknown, fallback = false): boolean {
+    if (typeof value === 'boolean') return value;
+    if (value == null || value === '') return fallback;
+    const normalized = String(value).trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1' || normalized === 'yes') {
+      return true;
+    }
+    if (normalized === 'false' || normalized === '0' || normalized === 'no') {
+      return false;
+    }
+    return fallback;
   }
 
   private assertFiles(files: Express.Multer.File[]) {
@@ -870,6 +1000,7 @@ export class HelpRequestService {
       category: HelpCategory;
       urgency: Urgency;
       status: HelpRequestView['status'];
+      isEmergency: boolean;
       authorId: string;
       createdAt: Date;
       updatedAt: Date;
@@ -887,6 +1018,7 @@ export class HelpRequestService {
         sizeBytes: number;
         createdAt: Date;
       }>;
+      emergencySimulation?: HelpRequestView['emergencySimulation'];
     },
   ): Promise<HelpRequestView> {
     const offerMap = await this.helpOfferService.enrichForViewer(viewerId, [
@@ -980,6 +1112,7 @@ export class HelpRequestService {
       category: HelpCategory;
       urgency: Urgency;
       status: HelpRequestView['status'];
+      isEmergency: boolean;
       authorId: string;
       createdAt: Date;
       updatedAt: Date;
@@ -997,6 +1130,7 @@ export class HelpRequestService {
         sizeBytes: number;
         createdAt: Date;
       }>;
+      emergencySimulation?: HelpRequestView['emergencySimulation'];
     },
     enrichment?: {
       offerCount: number;
@@ -1012,6 +1146,7 @@ export class HelpRequestService {
       category: row.category,
       urgency: row.urgency,
       status: row.status,
+      isEmergency: row.isEmergency,
       authorId: row.authorId,
       location: {
         id: row.location.id,
@@ -1028,6 +1163,7 @@ export class HelpRequestService {
         sizeBytes: item.sizeBytes,
         createdAt: item.createdAt,
       })),
+      emergencySimulation: row.emergencySimulation ?? null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       offerCount: enrichment?.offerCount ?? 0,

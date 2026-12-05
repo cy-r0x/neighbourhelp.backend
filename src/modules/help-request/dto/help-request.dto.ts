@@ -8,6 +8,7 @@ export class CreateHelpRequestDto {
   latitude!: number;
   longitude!: number;
   label?: string;
+  isEmergency!: boolean;
 }
 
 export class UpdateHelpRequestDto {
@@ -17,4 +18,5 @@ export class UpdateHelpRequestDto {
   urgency!: Urgency;
   latitude!: number;
   longitude!: number;
+  isEmergency!: boolean;
 }
