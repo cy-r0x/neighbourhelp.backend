@@ -44,6 +44,17 @@ enum ReportReason {
   OTHER
 }
 
+enum ReportStatus {
+  PENDING
+  DISMISSED
+  ACTIONED
+}
+
+enum ModerationDecision {
+  DISMISS
+  REMOVE
+}
+
 enum OfferStatus {
   PENDING
   ACCEPTED

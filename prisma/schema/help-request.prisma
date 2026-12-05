@@ -1,23 +1,25 @@
 model HelpRequest {
-  id          String               @id @default(uuid())
-  title       String
-  description String
-  category    HelpCategory
-  urgency     Urgency
-  status      RequestStatus        @default(OPEN)
-  isEmergency Boolean              @default(false)
-  authorId    String
-  author      User                 @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  locationId  String
-  location    Location             @relation(fields: [locationId], references: [id])
-  media       HelpRequestMedia[]
-  reports     Report[]
-  offers        HelpOffer[]
-  feedback      Feedback?
-  notifications Notification[]
+  id                  String               @id @default(uuid())
+  title               String
+  description         String
+  category            HelpCategory
+  urgency             Urgency
+  status              RequestStatus        @default(OPEN)
+  statusBeforeReview  RequestStatus?
+  isEmergency         Boolean              @default(false)
+  authorId            String
+  author              User                 @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  locationId          String
+  location            Location             @relation(fields: [locationId], references: [id])
+  media               HelpRequestMedia[]
+  reports             Report[]
+  offers              HelpOffer[]
+  feedback            Feedback?
+  notifications       Notification[]
   emergencySimulation EmergencySimulation?
-  createdAt     DateTime             @default(now())
-  updatedAt     DateTime             @updatedAt
+  moderationAudits    ModerationAudit[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 
   @@index([authorId])
   @@index([status, createdAt])

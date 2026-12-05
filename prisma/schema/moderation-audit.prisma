@@ -1,0 +1,14 @@
+model ModerationAudit {
+  id            String              @id @default(uuid())
+  helpRequestId String
+  helpRequest   HelpRequest         @relation(fields: [helpRequestId], references: [id], onDelete: Cascade)
+  actorId       String
+  actor         User                @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  decision      ModerationDecision
+  note          String?
+  createdAt     DateTime            @default(now())
+
+  @@index([helpRequestId])
+  @@index([actorId])
+  @@index([createdAt])
+}

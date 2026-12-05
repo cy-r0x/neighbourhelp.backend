@@ -16,6 +16,7 @@ import {
 } from '../../../infra/prisma/generated/client.js';
 import { MinioService } from '../../../infra/minio/minio.service.js';
 import { PrismaService } from '../../../infra/prisma/prisma.service.js';
+import { ModerationService } from '../../moderation/service/moderation.service.js';
 import { NotificationService } from '../../notification/service/notification.service.js';
 import { UserService } from '../../user/service/user.service.js';
 import type {
@@ -57,6 +58,7 @@ export class HelpRequestService {
     private readonly helpOfferService: HelpOfferService,
     private readonly userService: UserService,
     private readonly notificationService: NotificationService,
+    private readonly moderationService: ModerationService,
     config: ConfigService,
   ) {
     this.bucket = config.get<string>('MINIO_BUCKET') ?? 'neighbourhelp';
@@ -139,7 +141,7 @@ export class HelpRequestService {
       ? Prisma.sql`AND nearby.status = ${status}::"RequestStatus"`
       : includeAllStatuses
         ? Prisma.empty
-        : Prisma.sql`AND nearby.status NOT IN ('CANCELLED'::"RequestStatus", 'RESOLVED'::"RequestStatus")`;
+        : Prisma.sql`AND nearby.status NOT IN ('CANCELLED'::"RequestStatus", 'RESOLVED'::"RequestStatus", 'UNDER_REVIEW'::"RequestStatus")`;
     const blockedSql =
       blockedIds.length > 0
         ? Prisma.sql`AND nearby."authorId" NOT IN (${Prisma.join(blockedIds)})`
@@ -720,13 +722,19 @@ export class HelpRequestService {
 
     const post = await this.prisma.helpRequest.findUnique({
       where: { id: helpRequestId },
-      select: { id: true, authorId: true },
+      select: { id: true, authorId: true, status: true },
     });
     if (!post) {
       throw new NotFoundException('Help request not found');
     }
     if (post.authorId === reporterId) {
       throw new BadRequestException('You cannot report your own post');
+    }
+    if (
+      post.status === RequestStatus.CANCELLED ||
+      post.status === RequestStatus.RESOLVED
+    ) {
+      throw new BadRequestException('This request cannot be reported');
     }
 
     const existing = await this.prisma.report.findUnique({
@@ -749,6 +757,8 @@ export class HelpRequestService {
         helpRequestId,
       },
     });
+
+    await this.moderationService.markUnderReview(helpRequestId);
 
     return { ok: true };
   }
