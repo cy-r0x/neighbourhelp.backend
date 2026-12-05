@@ -10,6 +10,9 @@ export type PublicUser = {
   locationId: string;
   ratingAvg: number | null;
   ratingCount: number;
+  notifyNearbyPosts: boolean;
+  notifyOffers: boolean;
+  notifyMessages: boolean;
   location?: {
     id: string;
     latitude: number;

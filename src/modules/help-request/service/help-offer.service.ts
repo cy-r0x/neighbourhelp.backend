@@ -9,6 +9,7 @@ import {
   RequestStatus,
 } from '../../../infra/prisma/generated/client.js';
 import { PrismaService } from '../../../infra/prisma/prisma.service.js';
+import { NotificationService } from '../../notification/service/notification.service.js';
 import type {
   HelpOfferView,
   OfferEnrichment,
@@ -25,7 +26,10 @@ const CLOSED_FOR_OFFERS: RequestStatus[] = [
 
 @Injectable()
 export class HelpOfferService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationService: NotificationService,
+  ) {}
 
   async create(
     helperId: string,
@@ -101,6 +105,14 @@ export class HelpOfferService {
       }
 
       return upserted;
+    });
+
+    void this.notificationService.notifyOfferReceived({
+      authorId: post.authorId,
+      helperId,
+      helperName: helper.name,
+      helpRequestId,
+      postTitle: post.title,
     });
 
     return this.toOfferView(offer, helper, {
@@ -296,6 +308,19 @@ export class HelpOfferService {
       });
 
       return accepted;
+    });
+
+    const author = await this.prisma.user.findUnique({
+      where: { id: authorId },
+      select: { name: true },
+    });
+
+    void this.notificationService.notifyOfferAccepted({
+      helperId: updated.helper.id,
+      authorId,
+      authorName: author?.name ?? 'Neighbour',
+      helpRequestId,
+      postTitle: post.title,
     });
 
     return this.toOfferView(updated, updated.helper, {

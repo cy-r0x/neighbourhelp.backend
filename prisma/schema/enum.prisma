@@ -50,3 +50,10 @@ enum OfferStatus {
   DENIED
   WITHDRAWN
 }
+
+enum NotificationType {
+  NEARBY_HELP_REQUEST
+  OFFER_RECEIVED
+  OFFER_ACCEPTED
+  FEEDBACK_RECEIVED
+}

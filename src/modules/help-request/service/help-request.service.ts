@@ -16,6 +16,7 @@ import {
 } from '../../../infra/prisma/generated/client.js';
 import { MinioService } from '../../../infra/minio/minio.service.js';
 import { PrismaService } from '../../../infra/prisma/prisma.service.js';
+import { NotificationService } from '../../notification/service/notification.service.js';
 import { UserService } from '../../user/service/user.service.js';
 import type {
   CreateHelpRequestDto,
@@ -42,6 +43,8 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const MAX_FILES = 5;
 const NEARBY_RADIUS_KM = 5;
+const CREATE_RATE_LIMIT = 5;
+const CREATE_RATE_WINDOW_MS = 60 * 60 * 1000;
 
 @Injectable()
 export class HelpRequestService {
@@ -53,6 +56,7 @@ export class HelpRequestService {
     private readonly minio: MinioService,
     private readonly helpOfferService: HelpOfferService,
     private readonly userService: UserService,
+    private readonly notificationService: NotificationService,
     config: ConfigService,
   ) {
     this.bucket = config.get<string>('MINIO_BUCKET') ?? 'neighbourhelp';
@@ -320,6 +324,15 @@ export class HelpRequestService {
   ): Promise<HelpRequestView> {
     const dto = this.parseCreateDto(raw);
     this.assertFiles(files);
+    await this.assertCreateRateLimit(authorId);
+
+    const author = await this.prisma.user.findUnique({
+      where: { id: authorId },
+      select: { id: true, name: true },
+    });
+    if (!author) {
+      throw new NotFoundException('User not found');
+    }
 
     const uploaded = await Promise.all(
       files.map((file) =>
@@ -365,7 +378,31 @@ export class HelpRequestService {
       });
     });
 
+    void this.notificationService.notifyNearbyHelpRequest({
+      helpRequestId: created.id,
+      authorId,
+      authorName: author.name,
+      title: created.title,
+      latitude: created.location.latitude,
+      longitude: created.location.longitude,
+    });
+
     return this.toView(created);
+  }
+
+  private async assertCreateRateLimit(authorId: string) {
+    const since = new Date(Date.now() - CREATE_RATE_WINDOW_MS);
+    const recent = await this.prisma.helpRequest.count({
+      where: {
+        authorId,
+        createdAt: { gte: since },
+      },
+    });
+    if (recent >= CREATE_RATE_LIMIT) {
+      throw new BadRequestException(
+        `You can create at most ${CREATE_RATE_LIMIT} help requests per hour`,
+      );
+    }
   }
 
   async update(
@@ -516,6 +553,19 @@ export class HelpRequestService {
         rating,
         comment,
       },
+    });
+
+    const author = await this.prisma.user.findUnique({
+      where: { id: authorId },
+      select: { name: true },
+    });
+    void this.notificationService.notifyFeedbackReceived({
+      helperId: accepted.helperId,
+      authorId,
+      authorName: author?.name ?? 'Neighbour',
+      helpRequestId: id,
+      postTitle: post.title,
+      rating,
     });
 
     return this.toEnrichedView(authorId, post);

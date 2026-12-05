@@ -167,6 +167,29 @@ export class UserService {
       passwordHash = await bcrypt.hash(newPassword, 10);
     }
 
+    const notifyNearbyPosts =
+      raw.notifyNearbyPosts !== undefined
+        ? Boolean(raw.notifyNearbyPosts)
+        : existing.notifyNearbyPosts;
+    const notifyOffers =
+      raw.notifyOffers !== undefined
+        ? Boolean(raw.notifyOffers)
+        : existing.notifyOffers;
+    const notifyMessages =
+      raw.notifyMessages !== undefined
+        ? Boolean(raw.notifyMessages)
+        : existing.notifyMessages;
+
+    const userData = {
+      name,
+      phone,
+      email,
+      passwordHash,
+      notifyNearbyPosts,
+      notifyOffers,
+      notifyMessages,
+    };
+
     const hasLocationUpdate =
       raw.latitude !== undefined || raw.longitude !== undefined;
 
@@ -203,7 +226,7 @@ export class UserService {
 
         const user = await tx.user.update({
           where: { id: userId },
-          data: { name, phone, email, passwordHash },
+          data: userData,
         });
 
         return { user, location };
@@ -219,7 +242,7 @@ export class UserService {
 
     const updated = await this.prisma.user.update({
       where: { id: userId },
-      data: { name, phone, email, passwordHash },
+      data: userData,
     });
 
     return this.toPublicUser(updated, {
@@ -246,6 +269,9 @@ export class UserService {
       locationId: user.locationId,
       ratingAvg: stats.avg,
       ratingCount: stats.count,
+      notifyNearbyPosts: user.notifyNearbyPosts,
+      notifyOffers: user.notifyOffers,
+      notifyMessages: user.notifyMessages,
       ...(location ? { location } : {}),
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,

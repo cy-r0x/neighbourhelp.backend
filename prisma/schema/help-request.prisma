@@ -11,10 +11,11 @@ model HelpRequest {
   location    Location             @relation(fields: [locationId], references: [id])
   media       HelpRequestMedia[]
   reports     Report[]
-  offers      HelpOffer[]
-  feedback    Feedback?
-  createdAt   DateTime             @default(now())
-  updatedAt   DateTime             @updatedAt
+  offers        HelpOffer[]
+  feedback      Feedback?
+  notifications Notification[]
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
 
   @@index([authorId])
   @@index([status, createdAt])
