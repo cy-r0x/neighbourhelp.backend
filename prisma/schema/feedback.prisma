@@ -1,0 +1,16 @@
+model Feedback {
+  id            String      @id @default(uuid())
+  helpRequestId String      @unique
+  helpRequest   HelpRequest @relation(fields: [helpRequestId], references: [id], onDelete: Cascade)
+  fromUserId    String
+  fromUser      User        @relation("FeedbackGiven", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUserId      String
+  toUser        User        @relation("FeedbackReceived", fields: [toUserId], references: [id], onDelete: Cascade)
+  rating        Int
+  comment       String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([toUserId])
+  @@index([fromUserId])
+}

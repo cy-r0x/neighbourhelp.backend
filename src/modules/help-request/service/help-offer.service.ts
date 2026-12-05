@@ -165,9 +165,40 @@ export class HelpOfferService {
         ? this.encodeCursor(page[page.length - 1]!)
         : null;
 
+    const resolvedAcceptedIds = [
+      ...new Set(
+        page
+          .filter(
+            (row) =>
+              row.status === OfferStatus.ACCEPTED &&
+              row.helpRequest.status === RequestStatus.RESOLVED,
+          )
+          .map((row) => row.helpRequestId),
+      ),
+    ];
+    const feedbackDone =
+      resolvedAcceptedIds.length > 0
+        ? await this.prisma.feedback.findMany({
+            where: {
+              helpRequestId: { in: resolvedAcceptedIds },
+              fromUserId: authorId,
+            },
+            select: { helpRequestId: true },
+          })
+        : [];
+    const feedbackDoneIds = new Set(
+      feedbackDone.map((row) => row.helpRequestId),
+    );
+
     return {
       items: page.map((row) =>
-        this.toOfferView(row, row.helper, row.helpRequest),
+        this.toOfferView(row, row.helper, {
+          ...row.helpRequest,
+          feedbackPending:
+            row.status === OfferStatus.ACCEPTED &&
+            row.helpRequest.status === RequestStatus.RESOLVED &&
+            !feedbackDoneIds.has(row.helpRequestId),
+        }),
       ),
       nextCursor: next,
     };
@@ -457,7 +488,12 @@ export class HelpOfferService {
       updatedAt: Date;
     },
     helper: { id: string; name: string },
-    post: { id: string; title: string; status: RequestStatus },
+    post: {
+      id: string;
+      title: string;
+      status: RequestStatus;
+      feedbackPending?: boolean;
+    },
   ): HelpOfferView {
     return {
       id: offer.id,
@@ -468,6 +504,7 @@ export class HelpOfferService {
         id: post.id,
         title: post.title,
         status: post.status,
+        feedbackPending: post.feedbackPending ?? false,
       },
       createdAt: offer.createdAt,
       updatedAt: offer.updatedAt,

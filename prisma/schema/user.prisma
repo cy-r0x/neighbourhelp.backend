@@ -17,6 +17,8 @@ model User {
   blocksCreated      UserBlock[]    @relation("BlocksCreated")
   blocksReceived     UserBlock[]    @relation("BlocksReceived")
   helpOffers         HelpOffer[]
+  feedbackGiven      Feedback[]     @relation("FeedbackGiven")
+  feedbackReceived   Feedback[]     @relation("FeedbackReceived")
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 }

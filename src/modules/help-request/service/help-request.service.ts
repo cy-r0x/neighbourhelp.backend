@@ -21,6 +21,10 @@ import type {
   UpdateHelpRequestDto,
 } from '../dto/help-request.dto.js';
 import type {
+  FeedbackEnrichment,
+  FeedbackSummaryView,
+} from '../types/help-offer.types.js';
+import type {
   HelpRequestView,
   NearbyHelpRequestView,
 } from '../types/help-request.types.js';
@@ -207,12 +211,20 @@ export class HelpRequestService {
       viewerId,
       ids,
     );
+    const feedbackMap = await this.enrichFeedbackForViewer(
+      viewerId,
+      fullRows,
+      offerMap,
+    );
     const items = ids
       .map((id) => {
         const row = byId.get(id);
         if (!row) return null;
-        const enrichment = offerMap.get(id);
-        const view = this.toView(row, enrichment);
+        const view = this.toView(
+          row,
+          offerMap.get(id),
+          feedbackMap.get(id),
+        );
         return {
           ...view,
           distanceKm: Number((distanceById.get(id) ?? 0).toFixed(2)),
@@ -271,13 +283,21 @@ export class HelpRequestService {
         ? this.encodeCursor(last.createdAt, last.id)
         : null;
 
+    const ids = page.map((row) => row.id);
     const offerMap = await this.helpOfferService.enrichForViewer(
       authorId,
-      page.map((row) => row.id),
+      ids,
+    );
+    const feedbackMap = await this.enrichFeedbackForViewer(
+      authorId,
+      page,
+      offerMap,
     );
 
     return {
-      items: page.map((row) => this.toView(row, offerMap.get(row.id))),
+      items: page.map((row) =>
+        this.toView(row, offerMap.get(row.id), feedbackMap.get(row.id)),
+      ),
       nextCursor,
     };
   }
@@ -395,10 +415,7 @@ export class HelpRequestService {
       include: { location: true, media: true },
     });
 
-    const offerMap = await this.helpOfferService.enrichForViewer(authorId, [
-      id,
-    ]);
-    return this.toView(updated, offerMap.get(id));
+    return this.toEnrichedView(authorId, updated);
   }
 
   async cancel(authorId: string, id: string): Promise<HelpRequestView> {
@@ -430,10 +447,67 @@ export class HelpRequestService {
       });
     });
 
-    const offerMap = await this.helpOfferService.enrichForViewer(authorId, [
-      id,
-    ]);
-    return this.toView(updated, offerMap.get(id));
+    return this.toEnrichedView(authorId, updated);
+  }
+
+  async submitFeedback(
+    authorId: string,
+    id: string,
+    raw: Record<string, unknown>,
+  ): Promise<HelpRequestView> {
+    const rating = Number(raw.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      throw new BadRequestException('Rating must be an integer from 1 to 5');
+    }
+    const commentRaw = raw.comment != null ? String(raw.comment).trim() : '';
+    if (commentRaw.length > 500) {
+      throw new BadRequestException('Comment must be at most 500 characters');
+    }
+    const comment = commentRaw || null;
+
+    const post = await this.prisma.helpRequest.findUnique({
+      where: { id },
+      include: { location: true, media: true },
+    });
+    if (!post) {
+      throw new NotFoundException('Help request not found');
+    }
+    if (post.authorId !== authorId) {
+      throw new ForbiddenException('Only the author can leave feedback');
+    }
+    if (post.status !== RequestStatus.RESOLVED) {
+      throw new BadRequestException(
+        'Feedback is only allowed on resolved requests',
+      );
+    }
+
+    const accepted = await this.prisma.helpOffer.findFirst({
+      where: { helpRequestId: id, status: OfferStatus.ACCEPTED },
+      select: { helperId: true },
+    });
+    if (!accepted) {
+      throw new BadRequestException('No accepted helper to rate');
+    }
+
+    const existing = await this.prisma.feedback.findUnique({
+      where: { helpRequestId: id },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new BadRequestException('Feedback was already submitted');
+    }
+
+    await this.prisma.feedback.create({
+      data: {
+        helpRequestId: id,
+        fromUserId: authorId,
+        toUserId: accepted.helperId,
+        rating,
+        comment,
+      },
+    });
+
+    return this.toEnrichedView(authorId, post);
   }
 
   private async requireAuthorPost(authorId: string, id: string) {
@@ -726,6 +800,117 @@ export class HelpRequestService {
     }
   }
 
+  private async toEnrichedView(
+    viewerId: string,
+    row: {
+      id: string;
+      title: string;
+      description: string;
+      category: HelpCategory;
+      urgency: Urgency;
+      status: HelpRequestView['status'];
+      authorId: string;
+      createdAt: Date;
+      updatedAt: Date;
+      location: {
+        id: string;
+        latitude: number;
+        longitude: number;
+        label: string | null;
+      };
+      media: Array<{
+        id: string;
+        objectKey: string;
+        mimeType: string;
+        kind: MediaKind;
+        sizeBytes: number;
+        createdAt: Date;
+      }>;
+    },
+  ): Promise<HelpRequestView> {
+    const offerMap = await this.helpOfferService.enrichForViewer(viewerId, [
+      row.id,
+    ]);
+    const feedbackMap = await this.enrichFeedbackForViewer(
+      viewerId,
+      [row],
+      offerMap,
+    );
+    return this.toView(row, offerMap.get(row.id), feedbackMap.get(row.id));
+  }
+
+  private async enrichFeedbackForViewer(
+    viewerId: string,
+    rows: Array<{
+      id: string;
+      authorId: string;
+      status: RequestStatus;
+    }>,
+    offerMap: Map<
+      string,
+      {
+        offerCount: number;
+        myOffer: HelpRequestView['myOffer'];
+        acceptedOffer: HelpRequestView['acceptedOffer'];
+      }
+    >,
+  ): Promise<Map<string, FeedbackEnrichment>> {
+    const result = new Map<string, FeedbackEnrichment>();
+    const resolvedAuthorIds = rows
+      .filter(
+        (row) =>
+          row.authorId === viewerId &&
+          row.status === RequestStatus.RESOLVED,
+      )
+      .map((row) => row.id);
+
+    const feedbackRows =
+      resolvedAuthorIds.length > 0
+        ? await this.prisma.feedback.findMany({
+            where: {
+              helpRequestId: { in: resolvedAuthorIds },
+              fromUserId: viewerId,
+            },
+            select: {
+              id: true,
+              helpRequestId: true,
+              rating: true,
+              comment: true,
+            },
+          })
+        : [];
+
+    const feedbackByPost = new Map(
+      feedbackRows.map((row) => [row.helpRequestId, row]),
+    );
+
+    for (const row of rows) {
+      if (row.authorId !== viewerId) {
+        result.set(row.id, { myFeedback: null, feedbackPending: false });
+        continue;
+      }
+
+      const existing = feedbackByPost.get(row.id);
+      const myFeedback: FeedbackSummaryView | null = existing
+        ? {
+            id: existing.id,
+            rating: existing.rating,
+            comment: existing.comment,
+          }
+        : null;
+      const acceptedOffer = offerMap.get(row.id)?.acceptedOffer ?? null;
+      result.set(row.id, {
+        myFeedback,
+        feedbackPending:
+          row.status === RequestStatus.RESOLVED &&
+          !!acceptedOffer &&
+          !myFeedback,
+      });
+    }
+
+    return result;
+  }
+
   private toView(
     row: {
       id: string;
@@ -757,6 +942,7 @@ export class HelpRequestService {
       myOffer: HelpRequestView['myOffer'];
       acceptedOffer: HelpRequestView['acceptedOffer'];
     },
+    feedback?: FeedbackEnrichment,
   ): HelpRequestView {
     return {
       id: row.id,
@@ -786,6 +972,8 @@ export class HelpRequestService {
       offerCount: enrichment?.offerCount ?? 0,
       myOffer: enrichment?.myOffer ?? null,
       acceptedOffer: enrichment?.acceptedOffer ?? null,
+      myFeedback: feedback?.myFeedback ?? null,
+      feedbackPending: feedback?.feedbackPending ?? false,
     };
   }
 }

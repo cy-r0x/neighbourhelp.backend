@@ -155,6 +155,15 @@ export class HelpRequestController {
     return this.helpRequestService.cancel(user.sub, id);
   }
 
+  @Post(':id/feedback')
+  submitFeedback(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.helpRequestService.submitFeedback(user.sub, id, body);
+  }
+
   @Patch(':id')
   update(
     @CurrentUser() user: JwtPayload,

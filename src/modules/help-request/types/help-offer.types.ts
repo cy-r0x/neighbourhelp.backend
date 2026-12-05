@@ -21,6 +21,7 @@ export type HelpOfferView = {
     id: string;
     title: string;
     status: RequestStatus;
+    feedbackPending?: boolean;
   };
   createdAt: Date;
   updatedAt: Date;
@@ -31,4 +32,15 @@ export type OfferEnrichment = {
   offerCount: number;
   myOffer: OfferSummaryView | null;
   acceptedOffer: OfferSummaryView | null;
+};
+
+export type FeedbackSummaryView = {
+  id: string;
+  rating: number;
+  comment: string | null;
+};
+
+export type FeedbackEnrichment = {
+  myFeedback: FeedbackSummaryView | null;
+  feedbackPending: boolean;
 };
