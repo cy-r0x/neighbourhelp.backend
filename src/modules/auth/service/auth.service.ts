@@ -16,6 +16,9 @@ import type { AuthResponse, AuthTokens } from '../types/auth.types.js';
 
 @Injectable()
 export class AuthService {
+  /** Capstone prototype OTP — no real SMS/email provider. */
+  static readonly CAPSTONE_OTP = '123456';
+
   private static readonly DUMMY_PASSWORD_HASH = bcrypt.hashSync(
     '__invalid_user__',
     10,
@@ -29,6 +32,10 @@ export class AuthService {
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
     this.assertRegisterInput(dto);
+
+    if (dto.otp?.trim() !== AuthService.CAPSTONE_OTP) {
+      throw new BadRequestException('Invalid OTP');
+    }
 
     const existing = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
@@ -53,6 +60,7 @@ export class AuthService {
           email: dto.email.toLowerCase(),
           phone: dto.phone,
           passwordHash,
+          isVerified: true,
           locationId: location.id,
         },
       });
@@ -148,6 +156,12 @@ export class AuthService {
   private assertRegisterInput(dto: RegisterDto): void {
     if (!dto.email?.trim() || !dto.password?.trim()) {
       throw new BadRequestException('Email and password are required');
+    }
+    if (!dto.email?.trim() && !dto.phone?.trim()) {
+      throw new BadRequestException('Email or phone is required for OTP');
+    }
+    if (!dto.otp?.trim()) {
+      throw new BadRequestException('OTP is required');
     }
     if (
       typeof dto.latitude !== 'number' ||

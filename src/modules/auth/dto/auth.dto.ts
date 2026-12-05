@@ -5,6 +5,8 @@ export class RegisterDto {
   latitude!: number;
   longitude!: number;
   label?: string;
+  /** Capstone fixed OTP — no SMS/email provider. */
+  otp!: string;
 }
 
 export class LoginDto {
