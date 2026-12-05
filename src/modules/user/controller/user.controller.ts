@@ -1,4 +1,4 @@
-import { Body, Controller, Patch } from '@nestjs/common';
+import { Controller, Delete, Param, Patch, Post, Body } from '@nestjs/common';
 import { CurrentUser } from '../../../infra/auth/decorators/current-user.decorator.js';
 import type { JwtPayload } from '../../../infra/auth/interfaces/jwt-payload.interface.js';
 import { UserService } from '../service/user.service.js';
@@ -13,5 +13,21 @@ export class UserController {
     @Body() body: Record<string, unknown>,
   ) {
     return this.userService.updateMe(user.sub, body);
+  }
+
+  @Post(':id/block')
+  block(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    return this.userService.blockUser(user.sub, id);
+  }
+
+  @Delete(':id/block')
+  unblock(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    return this.userService.unblockUser(user.sub, id);
   }
 }

@@ -11,6 +11,56 @@ import type { PublicUser } from '../types/user.types.js';
 export class UserService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async blockUser(
+    blockerId: string,
+    blockedId: string,
+  ): Promise<{ ok: true }> {
+    const targetId = String(blockedId ?? '').trim();
+    if (!targetId) {
+      throw new BadRequestException('User id is required');
+    }
+    if (targetId === blockerId) {
+      throw new BadRequestException('You cannot block yourself');
+    }
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetId },
+      select: { id: true },
+    });
+    if (!target) {
+      throw new NotFoundException('User not found');
+    }
+
+    await this.prisma.userBlock.upsert({
+      where: {
+        blockerId_blockedId: {
+          blockerId,
+          blockedId: targetId,
+        },
+      },
+      create: { blockerId, blockedId: targetId },
+      update: {},
+    });
+
+    return { ok: true };
+  }
+
+  async unblockUser(
+    blockerId: string,
+    blockedId: string,
+  ): Promise<{ ok: true }> {
+    const targetId = String(blockedId ?? '').trim();
+    if (!targetId) {
+      throw new BadRequestException('User id is required');
+    }
+
+    await this.prisma.userBlock.deleteMany({
+      where: { blockerId, blockedId: targetId },
+    });
+
+    return { ok: true };
+  }
+
   async updateMe(
     userId: string,
     raw: Record<string, unknown>,

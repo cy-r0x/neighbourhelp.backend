@@ -10,6 +10,7 @@ import {
   MediaKind,
   Prisma,
   ReportReason,
+  RequestStatus,
   Urgency,
 } from '../../../infra/prisma/generated/client.js';
 import { MinioService } from '../../../infra/minio/minio.service.js';
@@ -53,8 +54,19 @@ export class HelpRequestService {
 
   async listNearby(
     viewerId: string,
-    options: { cursor?: string; limit?: number } = {},
-  ): Promise<{ items: NearbyHelpRequestView[]; nextCursor: string | null }> {
+    options: {
+      cursor?: string;
+      limit?: number;
+      category?: string;
+      urgency?: string;
+      status?: string;
+      radiusKm?: number;
+    } = {},
+  ): Promise<{
+    items: NearbyHelpRequestView[];
+    nextCursor: string | null;
+    viewerLocation: { latitude: number; longitude: number };
+  }> {
     const viewer = await this.prisma.user.findUnique({
       where: { id: viewerId },
       include: { location: true },
@@ -67,6 +79,30 @@ export class HelpRequestService {
     const cursor = this.decodeCursor(options.cursor);
     const viewerLat = viewer.location.latitude;
     const viewerLng = viewer.location.longitude;
+    const radiusKm = this.parseRadiusKm(options.radiusKm);
+    const category = this.parseOptionalEnum(
+      options.category,
+      HelpCategory,
+      'category',
+    );
+    const urgency = this.parseOptionalEnum(
+      options.urgency,
+      Urgency,
+      'urgency',
+    );
+    const statusRaw = String(options.status ?? '')
+      .trim()
+      .toUpperCase();
+    const includeAllStatuses = statusRaw === 'ALL';
+    const status = includeAllStatuses
+      ? undefined
+      : this.parseOptionalEnum(options.status, RequestStatus, 'status');
+
+    const blocked = await this.prisma.userBlock.findMany({
+      where: { blockerId: viewerId },
+      select: { blockedId: true },
+    });
+    const blockedIds = blocked.map((row) => row.blockedId);
 
     const cursorSql = cursor
       ? Prisma.sql`
@@ -80,6 +116,22 @@ export class HelpRequestService {
         `
       : Prisma.empty;
 
+    const categorySql = category
+      ? Prisma.sql`AND nearby.category = ${category}::"HelpCategory"`
+      : Prisma.empty;
+    const urgencySql = urgency
+      ? Prisma.sql`AND nearby.urgency = ${urgency}::"Urgency"`
+      : Prisma.empty;
+    const statusSql = status
+      ? Prisma.sql`AND nearby.status = ${status}::"RequestStatus"`
+      : includeAllStatuses
+        ? Prisma.empty
+        : Prisma.sql`AND nearby.status NOT IN ('CANCELLED'::"RequestStatus", 'RESOLVED'::"RequestStatus")`;
+    const blockedSql =
+      blockedIds.length > 0
+        ? Prisma.sql`AND nearby."authorId" NOT IN (${Prisma.join(blockedIds)})`
+        : Prisma.empty;
+
     const rows = await this.prisma.$queryRaw<
       Array<{ id: string; distance_km: number; createdAt: Date }>
     >`
@@ -91,6 +143,10 @@ export class HelpRequestService {
         SELECT
           hr.id,
           hr."createdAt",
+          hr."authorId",
+          hr.category,
+          hr.urgency,
+          hr.status,
           (
             6371 * acos(
               LEAST(
@@ -107,16 +163,25 @@ export class HelpRequestService {
         FROM "HelpRequest" hr
         INNER JOIN "Location" loc ON loc.id = hr."locationId"
       ) AS nearby
-      WHERE nearby.distance_km <= ${NEARBY_RADIUS_KM}
+      WHERE nearby.distance_km <= ${radiusKm}
+      ${categorySql}
+      ${urgencySql}
+      ${statusSql}
+      ${blockedSql}
       ${cursorSql}
       ORDER BY nearby."createdAt" DESC, nearby.id DESC
       LIMIT ${take + 1}
     `;
 
+    const viewerLocation = {
+      latitude: viewerLat,
+      longitude: viewerLng,
+    };
+
     const pageRows = rows.slice(0, take);
     const ids = pageRows.map((row) => row.id);
     if (ids.length === 0) {
-      return { items: [], nextCursor: null };
+      return { items: [], nextCursor: null, viewerLocation };
     }
 
     const distanceById = new Map(
@@ -158,7 +223,7 @@ export class HelpRequestService {
         ? this.encodeCursor(last.createdAt, last.id)
         : null;
 
-    return { items, nextCursor };
+    return { items, nextCursor, viewerLocation };
   }
 
   async listMine(
@@ -527,6 +592,32 @@ export class HelpRequestService {
 
   private isUrgency(value: string | undefined): value is Urgency {
     return !!value && Object.values(Urgency).includes(value as Urgency);
+  }
+
+  private parseRadiusKm(value?: number): number {
+    const allowed = [1, 2, 5, 10];
+    if (value === undefined || Number.isNaN(value)) {
+      return NEARBY_RADIUS_KM;
+    }
+    if (!allowed.includes(value)) {
+      throw new BadRequestException('radiusKm must be 1, 2, 5, or 10');
+    }
+    return value;
+  }
+
+  private parseOptionalEnum<T extends string>(
+    value: string | undefined,
+    enumObject: Record<string, T>,
+    label: string,
+  ): T | undefined {
+    const raw = String(value ?? '')
+      .trim()
+      .toUpperCase();
+    if (!raw) return undefined;
+    if (!Object.values(enumObject).includes(raw as T)) {
+      throw new BadRequestException(`Invalid ${label}`);
+    }
+    return raw as T;
   }
 
   private encodeCursor(createdAt: Date, id: string): string {

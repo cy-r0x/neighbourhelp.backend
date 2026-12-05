@@ -37,10 +37,18 @@ export class HelpRequestController {
     @CurrentUser() user: JwtPayload,
     @Query('cursor') cursor?: string,
     @Query('limit') limit?: string,
+    @Query('category') category?: string,
+    @Query('urgency') urgency?: string,
+    @Query('status') status?: string,
+    @Query('radiusKm') radiusKm?: string,
   ) {
     return this.helpRequestService.listNearby(user.sub, {
       cursor,
       limit: limit ? Number(limit) : undefined,
+      category,
+      urgency,
+      status,
+      radiusKm: radiusKm ? Number(radiusKm) : undefined,
     });
   }
 
