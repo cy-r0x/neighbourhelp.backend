@@ -35,3 +35,11 @@ enum MediaKind {
   IMAGE
   VIDEO
 }
+
+enum ReportReason {
+  SPAM
+  HARASSMENT
+  MISINFORMATION
+  INAPPROPRIATE
+  OTHER
+}

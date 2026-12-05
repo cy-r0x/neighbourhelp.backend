@@ -10,6 +10,7 @@ model HelpRequest {
   locationId  String
   location    Location             @relation(fields: [locationId], references: [id])
   media       HelpRequestMedia[]
+  reports     Report[]
   createdAt   DateTime             @default(now())
   updatedAt   DateTime             @updatedAt
 

@@ -1,0 +1,14 @@
+model Report {
+  id            String      @id @default(uuid())
+  reason        ReportReason
+  details       String?
+  reporterId    String
+  reporter      User        @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  helpRequestId String
+  helpRequest   HelpRequest @relation(fields: [helpRequestId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now())
+
+  @@unique([reporterId, helpRequestId])
+  @@index([helpRequestId])
+  @@index([reporterId])
+}

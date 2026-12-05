@@ -10,6 +10,7 @@ model User {
   location      Location       @relation(fields: [locationId], references: [id])
   refreshTokens RefreshToken[]
   helpRequests  HelpRequest[]
+  reports       Report[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 }

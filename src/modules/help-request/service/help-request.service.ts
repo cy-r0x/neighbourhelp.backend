@@ -9,6 +9,7 @@ import {
   HelpCategory,
   MediaKind,
   Prisma,
+  ReportReason,
   Urgency,
 } from '../../../infra/prisma/generated/client.js';
 import { MinioService } from '../../../infra/minio/minio.service.js';
@@ -300,6 +301,59 @@ export class HelpRequestService {
     });
 
     return this.toView(updated);
+  }
+
+  async report(
+    reporterId: string,
+    helpRequestId: string,
+    raw: Record<string, unknown>,
+  ): Promise<{ ok: true }> {
+    const reasonRaw = String(raw.reason ?? '')
+      .trim()
+      .toUpperCase();
+    const details = raw.details
+      ? String(raw.details).trim().slice(0, 500) || undefined
+      : undefined;
+
+    if (
+      !Object.values(ReportReason).includes(reasonRaw as ReportReason)
+    ) {
+      throw new BadRequestException('Invalid report reason');
+    }
+
+    const post = await this.prisma.helpRequest.findUnique({
+      where: { id: helpRequestId },
+      select: { id: true, authorId: true },
+    });
+    if (!post) {
+      throw new NotFoundException('Help request not found');
+    }
+    if (post.authorId === reporterId) {
+      throw new BadRequestException('You cannot report your own post');
+    }
+
+    const existing = await this.prisma.report.findUnique({
+      where: {
+        reporterId_helpRequestId: {
+          reporterId,
+          helpRequestId,
+        },
+      },
+    });
+    if (existing) {
+      throw new BadRequestException('You already reported this post');
+    }
+
+    await this.prisma.report.create({
+      data: {
+        reason: reasonRaw as ReportReason,
+        details,
+        reporterId,
+        helpRequestId,
+      },
+    });
+
+    return { ok: true };
   }
 
   async remove(authorId: string, id: string): Promise<{ ok: true }> {

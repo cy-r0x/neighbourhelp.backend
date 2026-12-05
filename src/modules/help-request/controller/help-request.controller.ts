@@ -62,6 +62,15 @@ export class HelpRequestController {
     return this.helpRequestService.create(user.sub, body, files ?? []);
   }
 
+  @Post(':id/report')
+  report(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.helpRequestService.report(user.sub, id, body);
+  }
+
   @Patch(':id')
   update(
     @CurrentUser() user: JwtPayload,
