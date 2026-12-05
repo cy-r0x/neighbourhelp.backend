@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   HelpCategory,
   MediaKind,
+  OfferStatus,
   Prisma,
   ReportReason,
   RequestStatus,
@@ -378,6 +379,75 @@ export class HelpRequestService {
     });
 
     return this.toView(updated);
+  }
+
+  async resolve(authorId: string, id: string): Promise<HelpRequestView> {
+    const existing = await this.requireAuthorPost(authorId, id);
+    if (existing.status !== RequestStatus.IN_PROGRESS) {
+      throw new BadRequestException(
+        'Only in-progress requests can be marked resolved',
+      );
+    }
+
+    const updated = await this.prisma.helpRequest.update({
+      where: { id },
+      data: { status: RequestStatus.RESOLVED },
+      include: { location: true, media: true },
+    });
+
+    const offerMap = await this.helpOfferService.enrichForViewer(authorId, [
+      id,
+    ]);
+    return this.toView(updated, offerMap.get(id));
+  }
+
+  async cancel(authorId: string, id: string): Promise<HelpRequestView> {
+    const existing = await this.requireAuthorPost(authorId, id);
+    const cancellable: RequestStatus[] = [
+      RequestStatus.OPEN,
+      RequestStatus.HELP_OFFERED,
+      RequestStatus.IN_PROGRESS,
+    ];
+    if (!cancellable.includes(existing.status)) {
+      throw new BadRequestException('This request cannot be cancelled');
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (
+        existing.status === RequestStatus.OPEN ||
+        existing.status === RequestStatus.HELP_OFFERED
+      ) {
+        await tx.helpOffer.updateMany({
+          where: { helpRequestId: id, status: OfferStatus.PENDING },
+          data: { status: OfferStatus.DENIED },
+        });
+      }
+
+      return tx.helpRequest.update({
+        where: { id },
+        data: { status: RequestStatus.CANCELLED },
+        include: { location: true, media: true },
+      });
+    });
+
+    const offerMap = await this.helpOfferService.enrichForViewer(authorId, [
+      id,
+    ]);
+    return this.toView(updated, offerMap.get(id));
+  }
+
+  private async requireAuthorPost(authorId: string, id: string) {
+    const existing = await this.prisma.helpRequest.findUnique({
+      where: { id },
+      select: { id: true, authorId: true, status: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Help request not found');
+    }
+    if (existing.authorId !== authorId) {
+      throw new ForbiddenException('You can only update your own posts');
+    }
+    return existing;
   }
 
   async report(

@@ -145,6 +145,16 @@ export class HelpRequestController {
     return this.helpRequestService.report(user.sub, id, body);
   }
 
+  @Post(':id/resolve')
+  resolve(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.helpRequestService.resolve(user.sub, id);
+  }
+
+  @Post(':id/cancel')
+  cancel(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.helpRequestService.cancel(user.sub, id);
+  }
+
   @Patch(':id')
   update(
     @CurrentUser() user: JwtPayload,
