@@ -1,9 +1,14 @@
 import {
+  Body,
   Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
   Post,
+  Query,
   UploadedFiles,
   UseInterceptors,
-  Body,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
@@ -14,6 +19,18 @@ import { HelpRequestService } from '../service/help-request.service.js';
 @Controller('help-requests')
 export class HelpRequestController {
   constructor(private readonly helpRequestService: HelpRequestService) {}
+
+  @Get('me')
+  listMine(
+    @CurrentUser() user: JwtPayload,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.helpRequestService.listMine(user.sub, {
+      cursor,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
 
   @Post()
   @UseInterceptors(
@@ -31,5 +48,19 @@ export class HelpRequestController {
     @UploadedFiles() files?: Express.Multer.File[],
   ) {
     return this.helpRequestService.create(user.sub, body, files ?? []);
+  }
+
+  @Patch(':id')
+  update(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.helpRequestService.update(user.sub, id, body);
+  }
+
+  @Delete(':id')
+  remove(@CurrentUser() user: JwtPayload, @Param('id') id: string) {
+    return this.helpRequestService.remove(user.sub, id);
   }
 }

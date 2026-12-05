@@ -1,5 +1,6 @@
 import {
   CreateBucketCommand,
+  DeleteObjectCommand,
   HeadBucketCommand,
   PutObjectCommand,
   PutObjectCommandInput,
@@ -93,6 +94,21 @@ export class MinioService implements OnModuleInit {
       mimeType: input.mimeType,
       sizeBytes: input.buffer.byteLength,
     };
+  }
+
+  async deleteObject(objectKey: string): Promise<void> {
+    try {
+      await this.client.send(
+        new DeleteObjectCommand({
+          Bucket: this.bucket,
+          Key: objectKey,
+        }),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to delete MinIO object "${objectKey}": ${String(error)}`,
+      );
+    }
   }
 
   private async makeBucketPublicRead() {

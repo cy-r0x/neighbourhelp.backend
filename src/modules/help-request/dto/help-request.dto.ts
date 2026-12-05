@@ -9,3 +9,12 @@ export class CreateHelpRequestDto {
   longitude!: number;
   label?: string;
 }
+
+export class UpdateHelpRequestDto {
+  title!: string;
+  description!: string;
+  category!: HelpCategory;
+  urgency!: Urgency;
+  latitude!: number;
+  longitude!: number;
+}
