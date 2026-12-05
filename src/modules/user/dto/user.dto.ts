@@ -5,7 +5,6 @@ export class CreateUserDto {
   latitude!: number;
   longitude!: number;
   label?: string;
-  notificationRadiusKm?: number;
 }
 
 export class UpdateUserDto {
@@ -13,5 +12,4 @@ export class UpdateUserDto {
   latitude?: number;
   longitude?: number;
   label?: string;
-  notificationRadiusKm?: number;
 }

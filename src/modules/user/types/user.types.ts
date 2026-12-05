@@ -6,7 +6,6 @@ export type PublicUser = {
   phone: string | null;
   role: UserRole;
   isVerified: boolean;
-  notificationRadiusKm: number;
   locationId: string;
   createdAt: Date;
   updatedAt: Date;

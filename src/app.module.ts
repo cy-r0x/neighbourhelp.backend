@@ -1,8 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { createObserveModule } from '@nestjs/observe';
-import { AuthModule } from './infra/auth/auth.module.js';
+import { JwtAuthModule } from './infra/auth/auth.module.js';
+import { JwtAuthGuard } from './infra/auth/guards/jwt-auth.guard.js';
 import { PrismaModule } from './infra/prisma/prisma.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 import { UserModule } from './modules/user/user.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -11,6 +14,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
+    JwtAuthModule,
     AuthModule,
     UserModule,
     // Distributed tracing, auto-correlated logs, request/job metrics, error
@@ -21,6 +25,12 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'neighbourhelp.backend',
     }),
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
   ],
 })
 export class AppModule {}

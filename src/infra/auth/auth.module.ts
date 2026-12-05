@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
+import type { StringValue } from 'ms';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 
 @Module({
@@ -11,7 +12,8 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
       useFactory: (config: ConfigService) => ({
         secret: config.getOrThrow<string>('JWT_SECRET'),
         signOptions: {
-          expiresIn: '1d',
+          expiresIn: (config.get<string>('JWT_ACCESS_EXPIRES') ??
+            '15m') as StringValue,
         },
       }),
     }),
@@ -19,4 +21,4 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
   providers: [JwtAuthGuard],
   exports: [JwtModule, JwtAuthGuard],
 })
-export class AuthModule {}
+export class JwtAuthModule {}
