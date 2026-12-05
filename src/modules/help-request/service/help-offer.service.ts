@@ -182,10 +182,17 @@ export class HelpOfferService {
       throw new BadRequestException('peerId is required');
     }
 
+    // Inbox strip: only actionable pending offers (history lives on /offers).
     const rows = await this.prisma.helpOffer.findMany({
       where: {
         helperId: peer,
-        helpRequest: { authorId },
+        status: OfferStatus.PENDING,
+        helpRequest: {
+          authorId,
+          status: {
+            in: [RequestStatus.OPEN, RequestStatus.HELP_OFFERED],
+          },
+        },
       },
       include: {
         helper: { select: { id: true, name: true } },
@@ -193,24 +200,8 @@ export class HelpOfferService {
           select: { id: true, title: true, status: true },
         },
       },
-      orderBy: [
-        { status: 'asc' },
-        { createdAt: 'desc' },
-      ],
+      orderBy: [{ createdAt: 'desc' }],
     });
-
-    // PENDING first visually: Prisma enum order may not match; sort in memory
-    const rank: Record<OfferStatus, number> = {
-      [OfferStatus.PENDING]: 0,
-      [OfferStatus.ACCEPTED]: 1,
-      [OfferStatus.DENIED]: 2,
-      [OfferStatus.WITHDRAWN]: 3,
-    };
-    rows.sort(
-      (a, b) =>
-        rank[a.status] - rank[b.status] ||
-        b.createdAt.getTime() - a.createdAt.getTime(),
-    );
 
     return rows.map((row) =>
       this.toOfferView(row, row.helper, row.helpRequest),
