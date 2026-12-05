@@ -1,0 +1,18 @@
+model Conversation {
+  id               String    @id @default(uuid())
+  userOneId        String
+  userTwoId        String
+  userOne          User      @relation("ConversationUserOne", fields: [userOneId], references: [id], onDelete: Cascade)
+  userTwo          User      @relation("ConversationUserTwo", fields: [userTwoId], references: [id], onDelete: Cascade)
+  lastMessageAt    DateTime?
+  lastMessageBody  String?
+  userOneLastReadAt DateTime?
+  userTwoLastReadAt DateTime?
+  messages         Message[]
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([userOneId, userTwoId])
+  @@index([userOneId, lastMessageAt])
+  @@index([userTwoId, lastMessageAt])
+}
