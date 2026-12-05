@@ -58,10 +58,24 @@ export class ConversationService {
 
     const page = rows.slice(0, take);
     const unreadCounts = await this.countUnreadBatch(userId, page);
-
-    const items = page.map((row) =>
-      this.toConversationView(row, userId, unreadCounts.get(row.id) ?? 0),
+    const blockStates = await this.getBlockStatesBatch(
+      userId,
+      page.map((row) => this.peerIdOf(row, userId)),
     );
+
+    const items = page.map((row) => {
+      const peerId = this.peerIdOf(row, userId);
+      const blocks = blockStates.get(peerId) ?? {
+        youBlocked: false,
+        blockedByPeer: false,
+      };
+      return this.toConversationView(
+        row,
+        userId,
+        unreadCounts.get(row.id) ?? 0,
+        blocks,
+      );
+    });
     const next =
       rows.length > take
         ? this.encodeListCursor(page[page.length - 1]!)
@@ -102,7 +116,8 @@ export class ConversationService {
 
     if (existing) {
       const unread = await this.countUnread(userId, existing);
-      return this.toConversationView(existing, userId, unread);
+      const blocks = await this.getBlockState(userId, peerId);
+      return this.toConversationView(existing, userId, unread, blocks);
     }
 
     const created = await this.prisma.conversation.create({
@@ -113,7 +128,8 @@ export class ConversationService {
       },
     });
 
-    return this.toConversationView(created, userId, 0);
+    const blocks = await this.getBlockState(userId, peerId);
+    return this.toConversationView(created, userId, 0, blocks);
   }
 
   async listMessages(
@@ -161,6 +177,15 @@ export class ConversationService {
     raw: Record<string, unknown>,
   ): Promise<MessageView> {
     const conversation = await this.requireMember(userId, conversationId);
+    const peerId = this.peerIdOf(conversation, userId);
+    const blocks = await this.getBlockState(userId, peerId);
+    if (blocks.youBlocked) {
+      throw new ForbiddenException('You blocked this person');
+    }
+    if (blocks.blockedByPeer) {
+      throw new ForbiddenException('You cannot reply to this conversation');
+    }
+
     const body = String(raw.body ?? '').trim();
     if (!body) {
       throw new BadRequestException('Message body is required');
@@ -202,6 +227,84 @@ export class ConversationService {
 
   private orderedPair(a: string, b: string): [string, string] {
     return a < b ? [a, b] : [b, a];
+  }
+
+  private peerIdOf(
+    conversation: Pick<Conversation, 'userOneId' | 'userTwoId'>,
+    userId: string,
+  ): string {
+    return conversation.userOneId === userId
+      ? conversation.userTwoId
+      : conversation.userOneId;
+  }
+
+  private async getBlockState(
+    userId: string,
+    peerId: string,
+  ): Promise<{ youBlocked: boolean; blockedByPeer: boolean }> {
+    const [youBlocked, blockedByPeer] = await Promise.all([
+      this.prisma.userBlock.findUnique({
+        where: {
+          blockerId_blockedId: { blockerId: userId, blockedId: peerId },
+        },
+        select: { id: true },
+      }),
+      this.prisma.userBlock.findUnique({
+        where: {
+          blockerId_blockedId: { blockerId: peerId, blockedId: userId },
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    return {
+      youBlocked: !!youBlocked,
+      blockedByPeer: !!blockedByPeer,
+    };
+  }
+
+  private async getBlockStatesBatch(
+    userId: string,
+    peerIds: string[],
+  ): Promise<Map<string, { youBlocked: boolean; blockedByPeer: boolean }>> {
+    const uniquePeerIds = [...new Set(peerIds)];
+    const result = new Map<
+      string,
+      { youBlocked: boolean; blockedByPeer: boolean }
+    >();
+    for (const peerId of uniquePeerIds) {
+      result.set(peerId, { youBlocked: false, blockedByPeer: false });
+    }
+    if (uniquePeerIds.length === 0) return result;
+
+    const rows = await this.prisma.userBlock.findMany({
+      where: {
+        OR: [
+          { blockerId: userId, blockedId: { in: uniquePeerIds } },
+          { blockedId: userId, blockerId: { in: uniquePeerIds } },
+        ],
+      },
+      select: { blockerId: true, blockedId: true },
+    });
+
+    for (const row of rows) {
+      if (row.blockerId === userId) {
+        const current = result.get(row.blockedId) ?? {
+          youBlocked: false,
+          blockedByPeer: false,
+        };
+        result.set(row.blockedId, { ...current, youBlocked: true });
+      }
+      if (row.blockedId === userId) {
+        const current = result.get(row.blockerId) ?? {
+          youBlocked: false,
+          blockedByPeer: false,
+        };
+        result.set(row.blockerId, { ...current, blockedByPeer: true });
+      }
+    }
+
+    return result;
   }
 
   private async requireMember(
@@ -272,6 +375,7 @@ export class ConversationService {
     row: ConversationWithUsers,
     userId: string,
     unread: number,
+    blocks: { youBlocked: boolean; blockedByPeer: boolean },
   ): ConversationView {
     const peer = row.userOneId === userId ? row.userTwo : row.userOne;
     return {
@@ -280,6 +384,8 @@ export class ConversationService {
       lastMessage: row.lastMessageBody ?? '',
       updatedAt: row.updatedAt,
       unread,
+      youBlocked: blocks.youBlocked,
+      blockedByPeer: blocks.blockedByPeer,
       cursor: this.encodeListCursor(row),
     };
   }

@@ -9,6 +9,8 @@ export type ConversationView = {
   lastMessage: string;
   updatedAt: Date;
   unread: number;
+  youBlocked: boolean;
+  blockedByPeer: boolean;
   cursor: string;
 };
 
