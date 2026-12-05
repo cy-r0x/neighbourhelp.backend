@@ -33,3 +33,12 @@ export type HelpRequestView = {
   createdAt: Date;
   updatedAt: Date;
 };
+
+export type NearbyHelpRequestView = HelpRequestView & {
+  distanceKm: number;
+  author: {
+    id: string;
+    name: string;
+  };
+  cursor: string;
+};

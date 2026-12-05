@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   HelpCategory,
   MediaKind,
+  Prisma,
   Urgency,
 } from '../../../infra/prisma/generated/client.js';
 import { MinioService } from '../../../infra/minio/minio.service.js';
@@ -16,7 +17,10 @@ import type {
   CreateHelpRequestDto,
   UpdateHelpRequestDto,
 } from '../dto/help-request.dto.js';
-import type { HelpRequestView } from '../types/help-request.types.js';
+import type {
+  HelpRequestView,
+  NearbyHelpRequestView,
+} from '../types/help-request.types.js';
 
 const IMAGE_MIME = new Set([
   'image/jpeg',
@@ -28,6 +32,7 @@ const VIDEO_MIME = new Set(['video/mp4', 'video/webm']);
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const MAX_FILES = 5;
+const NEARBY_RADIUS_KM = 5;
 
 @Injectable()
 export class HelpRequestService {
@@ -43,6 +48,116 @@ export class HelpRequestService {
     this.publicBaseUrl = (
       config.get<string>('MINIO_PUBLIC_URL') ?? 'http://localhost:9000'
     ).replace(/\/$/, '');
+  }
+
+  async listNearby(
+    viewerId: string,
+    options: { cursor?: string; limit?: number } = {},
+  ): Promise<{ items: NearbyHelpRequestView[]; nextCursor: string | null }> {
+    const viewer = await this.prisma.user.findUnique({
+      where: { id: viewerId },
+      include: { location: true },
+    });
+    if (!viewer) {
+      throw new NotFoundException('User not found');
+    }
+
+    const take = Math.min(Math.max(options.limit ?? 10, 1), 50);
+    const cursor = this.decodeCursor(options.cursor);
+    const viewerLat = viewer.location.latitude;
+    const viewerLng = viewer.location.longitude;
+
+    const cursorSql = cursor
+      ? Prisma.sql`
+          AND (
+            nearby."createdAt" < ${cursor.createdAt}
+            OR (
+              nearby."createdAt" = ${cursor.createdAt}
+              AND nearby.id < ${cursor.id}
+            )
+          )
+        `
+      : Prisma.empty;
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; distance_km: number; createdAt: Date }>
+    >`
+      SELECT
+        nearby.id,
+        nearby.distance_km,
+        nearby."createdAt"
+      FROM (
+        SELECT
+          hr.id,
+          hr."createdAt",
+          (
+            6371 * acos(
+              LEAST(
+                1.0,
+                GREATEST(
+                  -1.0,
+                  cos(radians(${viewerLat})) * cos(radians(loc.latitude)) *
+                  cos(radians(loc.longitude) - radians(${viewerLng})) +
+                  sin(radians(${viewerLat})) * sin(radians(loc.latitude))
+                )
+              )
+            )
+          ) AS distance_km
+        FROM "HelpRequest" hr
+        INNER JOIN "Location" loc ON loc.id = hr."locationId"
+      ) AS nearby
+      WHERE nearby.distance_km <= ${NEARBY_RADIUS_KM}
+      ${cursorSql}
+      ORDER BY nearby."createdAt" DESC, nearby.id DESC
+      LIMIT ${take + 1}
+    `;
+
+    const pageRows = rows.slice(0, take);
+    const ids = pageRows.map((row) => row.id);
+    if (ids.length === 0) {
+      return { items: [], nextCursor: null };
+    }
+
+    const distanceById = new Map(
+      pageRows.map((row) => [row.id, Number(row.distance_km)]),
+    );
+
+    const fullRows = await this.prisma.helpRequest.findMany({
+      where: { id: { in: ids } },
+      include: {
+        location: true,
+        media: true,
+        author: {
+          select: { id: true, name: true },
+        },
+      },
+    });
+
+    const byId = new Map(fullRows.map((row) => [row.id, row]));
+    const items = ids
+      .map((id) => {
+        const row = byId.get(id);
+        if (!row) return null;
+        const view = this.toView(row);
+        return {
+          ...view,
+          distanceKm: Number((distanceById.get(id) ?? 0).toFixed(2)),
+          author: {
+            id: row.author.id,
+            name: row.author.name,
+          },
+          cursor: this.encodeCursor(row.createdAt, row.id),
+        } satisfies NearbyHelpRequestView;
+      })
+      .filter((item): item is NearbyHelpRequestView => item !== null);
+
+    const last = pageRows[pageRows.length - 1];
+    const nextCursor =
+      rows.length > take && last
+        ? this.encodeCursor(last.createdAt, last.id)
+        : null;
+
+    return { items, nextCursor };
   }
 
   async listMine(

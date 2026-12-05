@@ -32,6 +32,18 @@ export class HelpRequestController {
     });
   }
 
+  @Get()
+  listNearby(
+    @CurrentUser() user: JwtPayload,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.helpRequestService.listNearby(user.sub, {
+      cursor,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
   @Post()
   @UseInterceptors(
     FilesInterceptor('media', 5, {
