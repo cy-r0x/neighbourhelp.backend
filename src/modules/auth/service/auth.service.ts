@@ -10,6 +10,7 @@ import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'node:crypto';
 import type { User } from '../../../infra/prisma/generated/client.js';
 import { PrismaService } from '../../../infra/prisma/prisma.service.js';
+import { UserService } from '../../user/service/user.service.js';
 import type { PublicUser } from '../../user/types/user.types.js';
 import type { LoginDto, RefreshTokenDto, RegisterDto } from '../dto/auth.dto.js';
 import type { AuthResponse, AuthTokens } from '../types/auth.types.js';
@@ -28,6 +29,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
+    private readonly userService: UserService,
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
@@ -68,7 +70,7 @@ export class AuthService {
     });
 
     const tokens = await this.issueTokens(user);
-    return { ...tokens, user: this.toPublicUser(user) };
+    return { ...tokens, user: await this.toPublicUser(user) };
   }
 
   async login(dto: LoginDto): Promise<AuthResponse> {
@@ -86,7 +88,7 @@ export class AuthService {
     }
 
     const tokens = await this.issueTokens(user);
-    return { ...tokens, user: this.toPublicUser(user) };
+    return { ...tokens, user: await this.toPublicUser(user) };
   }
 
   async refresh(dto: RefreshTokenDto): Promise<AuthTokens> {
@@ -141,18 +143,8 @@ export class AuthService {
     return createHash('sha256').update(token).digest('hex');
   }
 
-  private toPublicUser(user: User): PublicUser {
-    return {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      phone: user.phone,
-      role: user.role,
-      isVerified: user.isVerified,
-      locationId: user.locationId,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
-    };
+  private toPublicUser(user: User): Promise<PublicUser> {
+    return this.userService.toPublicUser(user);
   }
 
   private assertRegisterInput(dto: RegisterDto): void {

@@ -8,6 +8,22 @@ export type PublicUser = {
   role: UserRole;
   isVerified: boolean;
   locationId: string;
+  ratingAvg: number | null;
+  ratingCount: number;
+  location?: {
+    id: string;
+    latitude: number;
+    longitude: number;
+    label: string | null;
+  };
   createdAt: Date;
   updatedAt: Date;
+};
+
+export type AuthorPublicView = {
+  id: string;
+  name: string;
+  isVerified: boolean;
+  ratingAvg: number | null;
+  ratingCount: number;
 };

@@ -48,6 +48,9 @@ export type NearbyHelpRequestView = HelpRequestView & {
   author: {
     id: string;
     name: string;
+    isVerified: boolean;
+    ratingAvg: number | null;
+    ratingCount: number;
   };
   cursor: string;
 };

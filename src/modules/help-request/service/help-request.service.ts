@@ -16,6 +16,7 @@ import {
 } from '../../../infra/prisma/generated/client.js';
 import { MinioService } from '../../../infra/minio/minio.service.js';
 import { PrismaService } from '../../../infra/prisma/prisma.service.js';
+import { UserService } from '../../user/service/user.service.js';
 import type {
   CreateHelpRequestDto,
   UpdateHelpRequestDto,
@@ -51,6 +52,7 @@ export class HelpRequestService {
     private readonly prisma: PrismaService,
     private readonly minio: MinioService,
     private readonly helpOfferService: HelpOfferService,
+    private readonly userService: UserService,
     config: ConfigService,
   ) {
     this.bucket = config.get<string>('MINIO_BUCKET') ?? 'neighbourhelp';
@@ -216,6 +218,9 @@ export class HelpRequestService {
       fullRows,
       offerMap,
     );
+    const authorMap = await this.userService.getAuthorViews(
+      fullRows.map((row) => row.authorId),
+    );
     const items = ids
       .map((id) => {
         const row = byId.get(id);
@@ -225,13 +230,19 @@ export class HelpRequestService {
           offerMap.get(id),
           feedbackMap.get(id),
         );
+        const author =
+          authorMap.get(row.authorId) ??
+          ({
+            id: row.author.id,
+            name: row.author.name,
+            isVerified: false,
+            ratingAvg: null,
+            ratingCount: 0,
+          } as const);
         return {
           ...view,
           distanceKm: Number((distanceById.get(id) ?? 0).toFixed(2)),
-          author: {
-            id: row.author.id,
-            name: row.author.name,
-          },
+          author,
           cursor: this.encodeCursor(row.createdAt, row.id),
         } satisfies NearbyHelpRequestView;
       })
