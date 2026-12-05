@@ -1,0 +1,9 @@
+model Location {
+  id        String   @id @default(uuid())
+  latitude  Float
+  longitude Float
+  label     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User?
+}

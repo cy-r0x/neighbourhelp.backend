@@ -40,6 +40,9 @@ lerna-debug.log*
 .env.production.local
 .env.local
 
+# prisma
+/src/infra/prisma/generated
+
 # temp
 *.tsbuildinfo
 .temp

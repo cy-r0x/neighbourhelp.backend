@@ -1,0 +1,5 @@
+enum Role {
+  MEMBER
+  MODERATOR
+  ADMIN
+}
