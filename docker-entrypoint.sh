@@ -3,7 +3,7 @@ set -eu
 
 echo "Waiting for Postgres and applying migrations..."
 retries=60
-until npx prisma migrate deploy; do
+until ./node_modules/.bin/prisma migrate deploy; do
   retries=$((retries - 1))
   if [ "$retries" -le 0 ]; then
     echo "Prisma migrate deploy failed after waiting for Postgres."
@@ -14,5 +14,5 @@ until npx prisma migrate deploy; do
 done
 
 echo "Starting NeighbourHelp API..."
-# nest + rootDir "." emits dist/src/main.js
-exec node dist/src/main.js
+# nest build uses tsconfig.build.json (rootDir ./src) → dist/main.js
+exec node dist/main.js

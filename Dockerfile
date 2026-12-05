@@ -6,17 +6,20 @@ RUN apt-get update \
 COPY package.json package-lock.json* ./
 COPY prisma ./prisma
 COPY prisma.config.ts ./
+# prisma.config.ts calls env("DATABASE_URL") during generate. Real URL is set at runtime.
+ENV DATABASE_URL=postgresql://postgres:postgres@localhost:5432/neighbourhelp?schema=public
 RUN npm ci
 
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
+ENV DATABASE_URL=postgresql://postgres:postgres@localhost:5432/neighbourhelp?schema=public
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npx prisma generate && npm run build \
-  && npm prune --omit=dev
+# Keep devDependencies: `prisma` and `dotenv` are required by migrate deploy in the entrypoint.
+RUN npx prisma generate && npm run build
 
 FROM node:22-bookworm-slim AS runner
 WORKDIR /app
