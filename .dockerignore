@@ -1,0 +1,14 @@
+node_modules
+dist
+.git
+.env
+.env.*
+coverage
+*.md
+test
+**/*.spec.ts
+**/*.e2e-spec.ts
+.vscode
+.idea
+Dockerfile
+.dockerignore
