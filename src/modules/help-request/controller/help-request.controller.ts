@@ -14,11 +14,15 @@ import { FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { CurrentUser } from '../../../infra/auth/decorators/current-user.decorator.js';
 import type { JwtPayload } from '../../../infra/auth/interfaces/jwt-payload.interface.js';
+import { HelpOfferService } from '../service/help-offer.service.js';
 import { HelpRequestService } from '../service/help-request.service.js';
 
 @Controller('help-requests')
 export class HelpRequestController {
-  constructor(private readonly helpRequestService: HelpRequestService) {}
+  constructor(
+    private readonly helpRequestService: HelpRequestService,
+    private readonly helpOfferService: HelpOfferService,
+  ) {}
 
   @Get('me')
   listMine(
@@ -30,6 +34,26 @@ export class HelpRequestController {
       cursor,
       limit: limit ? Number(limit) : undefined,
     });
+  }
+
+  @Get('offers/received')
+  listReceivedOffers(
+    @CurrentUser() user: JwtPayload,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.helpOfferService.listReceived(user.sub, {
+      cursor,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
+  @Get('offers/from/:peerId')
+  listOffersFromPeer(
+    @CurrentUser() user: JwtPayload,
+    @Param('peerId') peerId: string,
+  ) {
+    return this.helpOfferService.listFromPeer(user.sub, peerId);
   }
 
   @Get()
@@ -68,6 +92,57 @@ export class HelpRequestController {
     @UploadedFiles() files?: Express.Multer.File[],
   ) {
     return this.helpRequestService.create(user.sub, body, files ?? []);
+  }
+
+  @Get(':id/offers')
+  listOffersForPost(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    return this.helpOfferService.listForPost(user.sub, id);
+  }
+
+  @Post(':id/offers')
+  createOffer(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    return this.helpOfferService.create(user.sub, id);
+  }
+
+  @Delete(':id/offers/me')
+  withdrawOffer(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+  ) {
+    return this.helpOfferService.withdraw(user.sub, id);
+  }
+
+  @Post(':id/offers/:offerId/accept')
+  acceptOffer(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('offerId') offerId: string,
+  ) {
+    return this.helpOfferService.accept(user.sub, id, offerId);
+  }
+
+  @Post(':id/offers/:offerId/deny')
+  denyOffer(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('offerId') offerId: string,
+  ) {
+    return this.helpOfferService.deny(user.sub, id, offerId);
+  }
+
+  @Post(':id/offers/:offerId/on-my-way')
+  onMyWay(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Param('offerId') offerId: string,
+  ) {
+    return this.helpOfferService.onMyWay(user.sub, id, offerId);
   }
 
   @Post(':id/report')

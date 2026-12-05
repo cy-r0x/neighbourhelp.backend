@@ -43,3 +43,10 @@ enum ReportReason {
   INAPPROPRIATE
   OTHER
 }
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  DENIED
+  WITHDRAWN
+}

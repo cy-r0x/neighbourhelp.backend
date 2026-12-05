@@ -4,6 +4,7 @@ import type {
   RequestStatus,
   Urgency,
 } from '../../../infra/prisma/generated/client.js';
+import type { OfferEnrichment } from './help-offer.types.js';
 
 export type HelpRequestMediaView = {
   id: string;
@@ -32,6 +33,9 @@ export type HelpRequestView = {
   media: HelpRequestMediaView[];
   createdAt: Date;
   updatedAt: Date;
+  offerCount: number;
+  myOffer: OfferEnrichment['myOffer'];
+  acceptedOffer: OfferEnrichment['acceptedOffer'];
 };
 
 export type NearbyHelpRequestView = HelpRequestView & {

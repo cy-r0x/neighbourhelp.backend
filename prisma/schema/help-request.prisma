@@ -11,6 +11,7 @@ model HelpRequest {
   location    Location             @relation(fields: [locationId], references: [id])
   media       HelpRequestMedia[]
   reports     Report[]
+  offers      HelpOffer[]
   createdAt   DateTime             @default(now())
   updatedAt   DateTime             @updatedAt
 

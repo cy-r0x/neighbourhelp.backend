@@ -1,0 +1,14 @@
+model HelpOffer {
+  id            String       @id @default(uuid())
+  helpRequestId String
+  helpRequest   HelpRequest  @relation(fields: [helpRequestId], references: [id], onDelete: Cascade)
+  helperId      String
+  helper        User         @relation(fields: [helperId], references: [id], onDelete: Cascade)
+  status        OfferStatus  @default(PENDING)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@unique([helpRequestId, helperId])
+  @@index([helperId, status])
+  @@index([helpRequestId, status])
+}

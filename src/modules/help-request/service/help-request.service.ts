@@ -23,6 +23,7 @@ import type {
   HelpRequestView,
   NearbyHelpRequestView,
 } from '../types/help-request.types.js';
+import { HelpOfferService } from './help-offer.service.js';
 
 const IMAGE_MIME = new Set([
   'image/jpeg',
@@ -44,6 +45,7 @@ export class HelpRequestService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly minio: MinioService,
+    private readonly helpOfferService: HelpOfferService,
     config: ConfigService,
   ) {
     this.bucket = config.get<string>('MINIO_BUCKET') ?? 'neighbourhelp';
@@ -200,11 +202,16 @@ export class HelpRequestService {
     });
 
     const byId = new Map(fullRows.map((row) => [row.id, row]));
+    const offerMap = await this.helpOfferService.enrichForViewer(
+      viewerId,
+      ids,
+    );
     const items = ids
       .map((id) => {
         const row = byId.get(id);
         if (!row) return null;
-        const view = this.toView(row);
+        const enrichment = offerMap.get(id);
+        const view = this.toView(row, enrichment);
         return {
           ...view,
           distanceKm: Number((distanceById.get(id) ?? 0).toFixed(2)),
@@ -263,8 +270,13 @@ export class HelpRequestService {
         ? this.encodeCursor(last.createdAt, last.id)
         : null;
 
+    const offerMap = await this.helpOfferService.enrichForViewer(
+      authorId,
+      page.map((row) => row.id),
+    );
+
     return {
-      items: page.map((row) => this.toView(row)),
+      items: page.map((row) => this.toView(row, offerMap.get(row.id))),
       nextCursor,
     };
   }
@@ -644,31 +656,38 @@ export class HelpRequestService {
     }
   }
 
-  private toView(row: {
-    id: string;
-    title: string;
-    description: string;
-    category: HelpCategory;
-    urgency: Urgency;
-    status: HelpRequestView['status'];
-    authorId: string;
-    createdAt: Date;
-    updatedAt: Date;
-    location: {
+  private toView(
+    row: {
       id: string;
-      latitude: number;
-      longitude: number;
-      label: string | null;
-    };
-    media: Array<{
-      id: string;
-      objectKey: string;
-      mimeType: string;
-      kind: MediaKind;
-      sizeBytes: number;
+      title: string;
+      description: string;
+      category: HelpCategory;
+      urgency: Urgency;
+      status: HelpRequestView['status'];
+      authorId: string;
       createdAt: Date;
-    }>;
-  }): HelpRequestView {
+      updatedAt: Date;
+      location: {
+        id: string;
+        latitude: number;
+        longitude: number;
+        label: string | null;
+      };
+      media: Array<{
+        id: string;
+        objectKey: string;
+        mimeType: string;
+        kind: MediaKind;
+        sizeBytes: number;
+        createdAt: Date;
+      }>;
+    },
+    enrichment?: {
+      offerCount: number;
+      myOffer: HelpRequestView['myOffer'];
+      acceptedOffer: HelpRequestView['acceptedOffer'];
+    },
+  ): HelpRequestView {
     return {
       id: row.id,
       title: row.title,
@@ -694,6 +713,9 @@ export class HelpRequestService {
       })),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      offerCount: enrichment?.offerCount ?? 0,
+      myOffer: enrichment?.myOffer ?? null,
+      acceptedOffer: enrichment?.acceptedOffer ?? null,
     };
   }
 }
